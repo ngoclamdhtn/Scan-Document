@@ -1,0 +1,2208 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Quét PDF Pro - Scan Tài Liệu Thành PDF</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] },
+          colors: {
+            brand: { 50: '#EFF6FF', 100: '#DBEAFE', 500: '#3B82F6', 600: '#2563EB', 700: '#1D4ED8' }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    body { font-family: 'Inter', system-ui, sans-serif; background-color: #F8FAFC; color: #0F172A; overscroll-behavior-y: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes shutterFlash {
+      0% { opacity: 0.9; }
+      100% { opacity: 0; }
+    }
+    .animate-shutter { animation: shutterFlash 260ms ease-out forwards; }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-toast { animation: fadeSlideUp 220ms ease-out forwards; }
+    .safe-bottom { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+    .safe-top { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+    /* Ngăn cuộn trang khi đang kéo 4 góc cắt trên điện thoại */
+    #cropCanvas { touch-action: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+    <div class="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm shadow-brand-600/30">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 3H5a2 2 0 00-2 2v2m14-4h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M3 17v2a2 2 0 002 2h2M7 12h10M9 8h6M9 16h4" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-slate-900 leading-tight">Quét PDF Pro</h1>
+          <p class="text-[11px] text-slate-500 font-medium leading-tight">Scan A4 siêu nét • Gộp nhiều trang</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btnRecentDocs" type="button" class="relative px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-95 transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span class="hidden sm:inline">Gần đây</span>
+          <span id="recentCountBadge" class="hidden px-1.5 py-0.5 text-[10px] rounded-full bg-brand-600 text-white font-bold">0</span>
+        </button>
+        <button id="btnNewDoc" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 active:scale-95 transition flex items-center gap-1">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>Tài liệu mới</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 pt-4 pb-28 space-y-4">
+
+    <!-- Hành động chính: Quét Camera & Nhập ảnh -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <button id="btnOpenCamera" type="button" class="group relative overflow-hidden rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] transition text-white p-4 shadow-md shadow-brand-600/20 flex items-center gap-3.5 text-left">
+        <div class="w-12 h-12 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="text-base font-bold leading-snug">Quét ngay (Camera)</div>
+          <div class="text-xs text-blue-100 mt-0.5">Nhận diện A4 • Chụp liên tục nhiều trang</div>
+        </div>
+        <svg class="w-5 h-5 text-blue-200 group-hover:translate-x-0.5 transition" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+        </svg>
+      </button>
+
+      <div class="grid grid-cols-5 gap-2">
+        <button id="btnImportImages" type="button" class="col-span-3 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.99] transition border border-slate-200/90 p-3.5 shadow-sm flex items-center gap-3 text-left">
+          <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm font-bold text-slate-800 leading-tight">Nhập ảnh từ máy</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Chọn nhiều ảnh</div>
+          </div>
+        </button>
+
+        <button id="btnNativeCamera" type="button" class="col-span-2 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.99] transition border border-slate-200/90 p-3 shadow-sm flex flex-col items-center justify-center text-center gap-1" title="Dùng ứng dụng Camera mặc định của điện thoại">
+          <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <div class="text-[11px] font-semibold text-slate-700 leading-tight">Camera hệ thống</div>
+        </button>
+      </div>
+
+      <!-- Input ẩn -->
+      <input id="fileInputMultiple" type="file" accept="image/*" multiple class="hidden" />
+      <input id="fileInputNativeCam" type="file" accept="image/*" capture="environment" class="hidden" />
+    </section>
+
+    <!-- Khung quản lý tài liệu hiện tại -->
+    <section class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div class="flex-1 min-w-0">
+          <label for="docNameInput" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Tên file PDF hiện tại</label>
+          <div class="flex items-center gap-2">
+            <input id="docNameInput" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition" placeholder="Tai_lieu_2026..." />
+            <span class="text-xs font-bold text-slate-400 shrink-0">.pdf</span>
+          </div>
+        </div>
+        <div class="flex items-center justify-between sm:justify-end gap-2 pt-1 sm:pt-4">
+          <span id="pageCountPill" class="px-3 py-1.5 rounded-xl bg-brand-50 text-brand-700 text-xs font-bold">0 trang</span>
+          <span id="saveStatusText" class="text-[11px] text-slate-400 font-medium">Đã lưu tự động</span>
+        </div>
+      </div>
+
+      <!-- Trạng thái trống -->
+      <div id="emptyState" class="py-10 px-4 text-center border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50/60">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-brand-600 mb-3">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+        </div>
+        <h2 class="text-sm font-bold text-slate-800">Chưa có trang tài liệu nào</h2>
+        <p class="text-xs text-slate-500 mt-1 max-w-xs mx-auto leading-relaxed">Bấm <strong>Quét ngay (Camera)</strong> để chụp liên tục nhiều trang giấy A4, hoặc <strong>Nhập ảnh từ máy</strong> để gộp thành file PDF sắc nét.</p>
+      </div>
+
+      <!-- Lưới xem trước các trang -->
+      <div id="pagesGrid" class="hidden grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+    </section>
+
+    <!-- Ghi chú hướng dẫn nhanh -->
+    <section class="rounded-2xl bg-blue-50/70 border border-blue-100 p-3.5 flex items-start gap-3 text-xs text-slate-600">
+      <svg class="w-5 h-5 text-brand-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+      <div class="space-y-1">
+        <p class="font-semibold text-slate-800">Mẹo quét tài liệu A4 siêu nét:</p>
+        <p class="leading-relaxed">Đặt tờ giấy trên mặt bàn tối màu để khung xanh tự động bắt mép A4 nhanh nhất. Tất cả ảnh được xử lý trực tiếp trên máy bạn, bảo mật tuyệt đối và không tải lên máy chủ.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== STICKY BOTTOM BAR ==================== -->
+  <div class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 safe-bottom">
+    <div class="max-w-4xl mx-auto px-4 pt-2.5 flex items-center gap-2">
+      <button id="btnBottomScan" type="button" class="px-3.5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 transition text-slate-800 text-xs font-bold flex items-center gap-1.5 shrink-0">
+        <svg class="w-4 h-4 text-brand-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span>Quét tiếp</span>
+      </button>
+
+      <button id="btnBatchFilter" type="button" class="px-3.5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 transition text-slate-800 text-xs font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-40">
+        <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+        <span class="hidden sm:inline">Bộ lọc tất cả</span>
+        <span class="sm:hidden">Bộ lọc</span>
+      </button>
+
+      <button id="btnExportModal" type="button" class="flex-1 py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] transition text-white text-sm font-bold shadow-md shadow-brand-600/25 flex items-center justify-center gap-2 disabled:opacity-40 disabled:shadow-none">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span>Xuất &amp; Chia sẻ PDF</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== CAMERA SCANNER OVERLAY ==================== -->
+  <div id="cameraOverlay" class="hidden fixed inset-0 z-50 bg-black flex flex-col select-none">
+    <!-- Top bar camera -->
+    <div class="relative z-20 safe-top px-3 pb-2 bg-gradient-to-b from-black/80 to-transparent flex items-center justify-between gap-2 text-white">
+      <button id="btnCloseCamera" type="button" class="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+
+      <div class="flex items-center gap-1.5 flex-wrap justify-center">
+        <button id="btnToggleAuto" type="button" class="px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-emerald-500/90 text-white flex items-center gap-1 transition">
+          <span class="w-2 h-2 rounded-full bg-white"></span>
+          <span>Tự động chụp</span>
+        </button>
+        <button id="btnToggleBatch" type="button" class="px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-brand-600 text-white transition">
+          Hàng loạt
+        </button>
+        <button id="btnToggleGrid" type="button" class="w-9 h-9 rounded-full bg-white/15 text-white flex items-center justify-center" title="Lưới căn thẳng">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16M8 4v16M16 4v16" />
+          </svg>
+        </button>
+        <button id="btnToggleFlash" type="button" class="hidden w-9 h-9 rounded-full bg-white/15 text-white flex items-center justify-center" title="Đèn Flash">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Video & Overlay Canvas -->
+    <div class="relative flex-1 overflow-hidden bg-black flex items-center justify-center">
+      <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+      <canvas id="cameraOverlayCanvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+
+      <!-- Trạng thái nhận diện A4 -->
+      <div id="cameraStatusPill" class="absolute top-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full bg-black/60 backdrop-blur-md text-white text-xs font-semibold border border-white/15 whitespace-nowrap">
+        Đưa tờ giấy A4 vào khung...
+      </div>
+
+      <!-- Vòng đếm ngược Tự động chụp -->
+      <div id="autoCaptureRing" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
+        <div class="w-20 h-20 rounded-full bg-black/45 backdrop-blur-sm flex items-center justify-center">
+          <svg class="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+            <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="5" />
+            <circle id="autoProgressCircle" cx="32" cy="32" r="26" fill="none" stroke="#10B981" stroke-width="5" stroke-linecap="round" stroke-dasharray="163.36" stroke-dashoffset="163.36" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Hiệu ứng nháy màn trập -->
+      <div id="shutterFlash" class="hidden absolute inset-0 bg-white pointer-events-none"></div>
+
+      <!-- Thông báo lỗi Camera thân thiện -->
+      <div id="cameraErrorBox" class="hidden absolute inset-0 bg-slate-950/95 p-6 flex flex-col items-center justify-center text-center text-white z-30">
+        <div class="w-16 h-16 rounded-2xl bg-red-500/20 text-red-400 flex items-center justify-center mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+        </div>
+        <h3 class="text-base font-bold">Không thể mở Camera trực tiếp</h3>
+        <p id="cameraErrorText" class="text-xs text-slate-300 mt-2 max-w-sm leading-relaxed">Trình duyệt chưa được cấp quyền camera hoặc thiết bị không có camera sau. Bạn có thể dùng ảnh từ máy hoặc Camera hệ thống ngay bên dưới.</p>
+        <div class="mt-5 flex flex-col sm:flex-row gap-2.5 w-full max-w-xs">
+          <button id="btnErrUseNativeCam" type="button" class="flex-1 py-3 px-4 rounded-xl bg-brand-600 text-white text-xs font-bold">Dùng Camera hệ thống</button>
+          <button id="btnErrImport" type="button" class="flex-1 py-3 px-4 rounded-xl bg-white/15 text-white text-xs font-bold">Nhập ảnh từ máy</button>
+        </div>
+        <button id="btnErrClose" type="button" class="mt-4 text-xs text-slate-400 underline">Quay lại màn hình chính</button>
+      </div>
+    </div>
+
+    <!-- Bottom bar camera -->
+    <div class="relative z-20 bg-black/90 px-5 pt-4 safe-bottom flex items-center justify-between gap-4 text-white">
+      <!-- Thumbnail trang vừa chụp -->
+      <div class="w-24 flex items-center">
+        <button id="btnCamThumb" type="button" class="relative hidden w-12 h-16 rounded-lg overflow-hidden border-2 border-white/80 bg-slate-800 shadow-lg">
+          <img id="camLastThumbImg" src="" alt="Trang vừa chụp" class="w-full h-full object-cover" />
+          <span id="camBatchCount" class="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-bold">0</span>
+        </button>
+        <span id="camEmptyHint" class="text-[11px] text-slate-400 leading-tight">Chạm nút tròn để chụp</span>
+      </div>
+
+      <!-- Nút chụp chính -->
+      <button id="btnShutter" type="button" class="w-18 h-18 p-1.5 rounded-full border-4 border-white flex items-center justify-center active:scale-90 transition" aria-label="Chụp ảnh">
+        <span class="w-14 h-14 rounded-full bg-white block"></span>
+      </button>
+
+      <!-- Nút Xong -->
+      <div class="w-24 flex justify-end">
+        <button id="btnCamDone" type="button" class="px-3.5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 active:scale-95 transition text-xs font-bold whitespace-nowrap">
+          Xong (0)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PAGE EDITOR MODAL (Cắt 4 góc & Bộ lọc) ==================== -->
+  <div id="editorModal" class="hidden fixed inset-0 z-50 bg-slate-950 flex flex-col">
+    <!-- Top bar editor -->
+    <div class="safe-top px-4 pb-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-white">
+      <button id="btnEditorCancel" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-semibold hover:bg-slate-700">Đóng</button>
+      <div class="text-sm font-bold" id="editorTitle">Chỉnh sửa trang 1</div>
+      <button id="btnEditorSave" type="button" class="px-4 py-1.5 rounded-lg bg-brand-600 text-xs font-bold hover:bg-brand-500">Lưu trang</button>
+    </div>
+
+    <!-- Tab chuyển đổi Cắt 4 góc / Bộ lọc -->
+    <div class="bg-slate-900 px-4 py-2 flex items-center justify-center gap-2 border-b border-slate-800">
+      <button id="tabCrop" type="button" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white transition">1. Cắt 4 góc A4</button>
+      <button id="tabFilter" type="button" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:text-white transition">2. Bộ lọc tăng nét</button>
+    </div>
+
+    <!-- Khu vực Canvas chính -->
+    <div class="relative flex-1 overflow-hidden flex items-center justify-center p-3 bg-slate-950">
+      <!-- View Cắt 4 góc -->
+      <div id="cropView" class="relative w-full h-full flex items-center justify-center">
+        <canvas id="cropCanvas" class="max-w-full max-h-full rounded-lg shadow-2xl"></canvas>
+        <!-- Ô phóng đại (Magnifying Loupe) -->
+        <div id="loupeBox" class="hidden absolute top-3 left-3 w-28 h-28 rounded-full border-4 border-brand-500 shadow-2xl overflow-hidden bg-black pointer-events-none z-20">
+          <canvas id="loupeCanvas" width="112" height="112" class="w-full h-full"></canvas>
+          <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div class="w-5 h-[1.5px] bg-red-500/90"></div>
+            <div class="h-5 w-[1.5px] bg-red-500/90 absolute"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- View Bộ lọc -->
+      <div id="filterView" class="hidden relative w-full h-full flex items-center justify-center">
+        <canvas id="filterPreviewCanvas" class="max-w-full max-h-full rounded-lg shadow-2xl bg-white"></canvas>
+        <button id="btnCompareOriginal" type="button" class="absolute bottom-3 right-3 px-3 py-2 rounded-xl bg-black/70 text-white text-xs font-semibold border border-white/20 backdrop-blur-sm select-none active:bg-brand-600">
+          Giữ xem ảnh gốc
+        </button>
+      </div>
+    </div>
+
+    <!-- Thanh công cụ dưới Editor -->
+    <div class="bg-slate-900 border-t border-slate-800 px-4 pt-3 safe-bottom text-white">
+      <!-- Công cụ Cắt 4 góc -->
+      <div id="cropToolbar" class="flex items-center justify-center gap-2 flex-wrap">
+        <button id="btnAutoDetectCrop" type="button" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg>
+          <span>Tự tìm mép A4</span>
+        </button>
+        <button id="btnFullCrop" type="button" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold">Lấy toàn ảnh</button>
+        <button id="btnEditorRotate" type="button" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold flex items-center gap-1">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+          <span>Xoay 90°</span>
+        </button>
+      </div>
+
+      <!-- Công cụ Bộ lọc -->
+      <div id="filterToolbar" class="hidden space-y-3">
+        <div class="grid grid-cols-4 gap-2">
+          <button data-filter="sharp" type="button" class="filter-btn py-2 px-1 rounded-xl text-xs font-bold border border-brand-500 bg-brand-600 text-white">Tài liệu nét</button>
+          <button data-filter="bw" type="button" class="filter-btn py-2 px-1 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300">Trắng đen</button>
+          <button data-filter="gray" type="button" class="filter-btn py-2 px-1 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300">Xám</button>
+          <button data-filter="original" type="button" class="filter-btn py-2 px-1 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300">Ảnh gốc</button>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[11px] text-slate-400 font-medium">Cường độ:</span>
+            <button data-intensity="light" type="button" class="intensity-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300">Nhẹ</button>
+            <button data-intensity="medium" type="button" class="intensity-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-brand-600 text-white">Vừa</button>
+            <button data-intensity="strong" type="button" class="intensity-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300">Mạnh</button>
+          </div>
+          <button id="btnApplyFilterAll" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-[11px] font-bold text-white">
+            Áp dụng cho tất cả trang
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== BATCH FILTER MODAL ==================== -->
+  <div id="batchFilterModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Áp dụng bộ lọc cho tất cả trang</h3>
+        <button id="btnCloseBatchFilter" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button data-bfilter="sharp" type="button" class="bfilter-opt p-3 rounded-xl border-2 border-brand-600 bg-brand-50 text-left">
+          <div class="text-xs font-bold text-brand-700">Tài liệu nét</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Khử bóng, trắng nền, rõ chữ</div>
+        </button>
+        <button data-bfilter="bw" type="button" class="bfilter-opt p-3 rounded-xl border border-slate-200 text-left">
+          <div class="text-xs font-bold text-slate-800">Trắng đen</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Tương phản cao cho văn bản</div>
+        </button>
+        <button data-bfilter="gray" type="button" class="bfilter-opt p-3 rounded-xl border border-slate-200 text-left">
+          <div class="text-xs font-bold text-slate-800">Xám (Grayscale)</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Sạch sẽ, tiết kiệm mực in</div>
+        </button>
+        <button data-bfilter="original" type="button" class="bfilter-opt p-3 rounded-xl border border-slate-200 text-left">
+          <div class="text-xs font-bold text-slate-800">Ảnh gốc</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Giữ nguyên màu sắc tự nhiên</div>
+        </button>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-semibold text-slate-600">Cường độ lọc:</span>
+        <div class="flex gap-1.5">
+          <button data-bintensity="light" type="button" class="bintensity-opt px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600">Nhẹ</button>
+          <button data-bintensity="medium" type="button" class="bintensity-opt px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white">Vừa</button>
+          <button data-bintensity="strong" type="button" class="bintensity-opt px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600">Mạnh</button>
+        </div>
+      </div>
+      <button id="btnConfirmBatchFilter" type="button" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold">
+        Áp dụng ngay
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== EXPORT & SHARE PDF MODAL ==================== -->
+  <div id="exportModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl p-5 space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Xuất &amp; Chia sẻ PDF</h3>
+        <button id="btnCloseExport" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Tên file PDF</label>
+          <div class="flex items-center gap-1.5">
+            <input id="exportFileName" type="text" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            <span class="text-xs font-bold text-slate-400">.pdf</span>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1.5">Khổ giấy xuất</label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="cursor-pointer">
+              <input type="radio" name="pdfPageSize" value="a4" checked class="peer hidden" />
+              <div class="p-2.5 rounded-xl border border-slate-200 peer-checked:border-brand-600 peer-checked:bg-brand-50 text-center">
+                <div class="text-xs font-bold text-slate-800">Chuẩn A4</div>
+                <div class="text-[10px] text-slate-500">210 × 297 mm</div>
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="pdfPageSize" value="fit" class="peer hidden" />
+              <div class="p-2.5 rounded-xl border border-slate-200 peer-checked:border-brand-600 peer-checked:bg-brand-50 text-center">
+                <div class="text-xs font-bold text-slate-800">Giữ tỷ lệ ảnh</div>
+                <div class="text-[10px] text-slate-500">Theo từng trang</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1.5">Chất lượng ảnh PDF</label>
+          <div class="space-y-1.5">
+            <label class="cursor-pointer block">
+              <input type="radio" name="pdfQuality" value="150" class="peer hidden" />
+              <div class="px-3 py-2 rounded-xl border border-slate-200 peer-checked:border-brand-600 peer-checked:bg-brand-50 flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-800">Tiêu chuẩn (150 DPI - nhẹ)</span>
+                <span class="text-[10px] text-slate-500">Gửi nhanh</span>
+              </div>
+            </label>
+            <label class="cursor-pointer block">
+              <input type="radio" name="pdfQuality" value="220" checked class="peer hidden" />
+              <div class="px-3 py-2 rounded-xl border border-slate-200 peer-checked:border-brand-600 peer-checked:bg-brand-50 flex items-center justify-between">
+                <span class="text-xs font-bold text-brand-700">Cao (220 DPI - khuyên dùng)</span>
+                <span class="text-[10px] text-brand-600 font-semibold">Cân bằng</span>
+              </div>
+            </label>
+            <label class="cursor-pointer block">
+              <input type="radio" name="pdfQuality" value="300" class="peer hidden" />
+              <div class="px-3 py-2 rounded-xl border border-slate-200 peer-checked:border-brand-600 peer-checked:bg-brand-50 flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-800">Siêu nét (300 DPI - in ấn)</span>
+                <span class="text-[10px] text-slate-500">Rõ từng nét chữ</span>
+              </div>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Thanh tiến trình & Kết quả -->
+      <div id="exportProgressWrap" class="hidden space-y-2 pt-1">
+        <div class="flex items-center justify-between text-xs font-semibold text-slate-600">
+          <span id="exportProgressLabel">Đang tạo file PDF...</span>
+          <span id="exportProgressPct">0%</span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+          <div id="exportProgressBar" class="h-full bg-brand-600 transition-all duration-200" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div id="exportResultBox" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+        <div class="flex items-center gap-2 text-emerald-800">
+          <svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+          <div>
+            <div class="text-xs font-bold">Đã tạo PDF sẵn sàng!</div>
+            <div id="exportFileStats" class="text-[11px] text-emerald-700 font-medium">0 MB · 0 trang</div>
+          </div>
+        </div>
+        <button id="btnPreviewPdf" type="button" class="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-700 text-xs font-bold hover:bg-emerald-100">Xem trước</button>
+      </div>
+
+      <!-- Hướng dẫn chia sẻ dự phòng -->
+      <div id="shareFallbackNote" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+        Trình duyệt này chưa hỗ trợ chia sẻ file trực tiếp. File PDF đã được <strong>tải về máy</strong> — bạn hãy mở <strong>Zalo, Google Drive hoặc OneDrive</strong> và chọn file vừa tải trong thư mục <em>Tải xuống (Downloads)</em> để gửi đi.
+      </div>
+
+      <!-- Các nút hành động -->
+      <div class="space-y-2 pt-1">
+        <button id="btnBuildAndDownload" type="button" class="w-full py-3.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] transition text-white text-sm font-bold flex items-center justify-center gap-2 shadow-md shadow-brand-600/20">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+          <span>Tải PDF về máy</span>
+        </button>
+
+        <button id="btnBuildAndShare" type="button" class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] transition text-white text-sm font-bold flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" /></svg>
+          <span>Chia sẻ (Zalo, Drive, OneDrive...)</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== RECENT DOCUMENTS MODAL ==================== -->
+  <div id="recentModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl p-5 space-y-4 max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Tài liệu đã quét gần đây</h3>
+          <p class="text-[11px] text-slate-500">Lưu cục bộ trong trình duyệt (IndexedDB)</p>
+        </div>
+        <button id="btnCloseRecent" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div id="recentList" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
+    </div>
+  </div>
+
+  <!-- ==================== CONFIRM MODAL (Thay thế confirm()) ==================== -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-xs bg-white rounded-2xl shadow-2xl p-5 space-y-4 text-center">
+      <h3 id="confirmTitle" class="text-base font-bold text-slate-900">Xác nhận</h3>
+      <p id="confirmMessage" class="text-xs text-slate-600 leading-relaxed"></p>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btnConfirmCancel" type="button" class="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Hủy</button>
+        <button id="btnConfirmOk" type="button" class="py-2.5 rounded-xl bg-red-600 text-white text-xs font-bold">Đồng ý</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== LOADING OVERLAY & TOAST ==================== -->
+  <div id="loadingOverlay" class="hidden fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl px-6 py-4 shadow-xl flex items-center gap-3">
+      <div class="w-5 h-5 border-2 border-brand-600 border-t-transparent rounded-full animate-spin"></div>
+      <span id="loadingText" class="text-sm font-semibold text-slate-800">Đang xử lý...</span>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-[80] flex flex-col items-center gap-2 pointer-events-none w-full max-w-sm px-4"></div>
+
+  <script>
+    /* =========================================================================
+       QUÉT PDF PRO - CORE APPLICATION (SINGLE-FILE PURE JS)
+       ========================================================================= */
+
+    // ---------- 1. TIỆN ÍCH CHUNG & TRẠNG THÁI ỨNG DỤNG ----------
+    const A4_RATIO = 210 / 297; // ~0.70707
+    const MAX_WORK_DIM = 2200;  // Tối ưu bộ nhớ trên điện thoại khi quét nhiều trang
+
+    const state = {
+      docId: null,
+      docName: '',
+      pages: [], // { id, rawDataUrl, processedDataUrl, corners: [{x,y}x4 normalized 0..1], rotation: 0|90|180|270, filter: 'sharp'|'bw'|'gray'|'original', intensity: 'light'|'medium'|'strong' }
+      defaultFilter: 'sharp',
+      defaultIntensity: 'medium',
+      lastPdfBlob: null,
+      lastPdfUrl: null,
+      lastPdfFileName: '',
+      // Camera state
+      camStream: null,
+      camRunning: false,
+      camAutoCapture: true,
+      camBatchMode: true,
+      camShowGrid: true,
+      camTorchOn: false,
+      camDetectedQuad: null, // normalized 0..1
+      camStableSince: 0,
+      camLastStableQuad: null,
+      camCooldownUntil: 0,
+      camRafId: null,
+      camLastDetectTime: 0,
+      // Editor state
+      editIndex: -1,
+      editCorners: [],
+      editRotation: 0,
+      editFilter: 'sharp',
+      editIntensity: 'medium',
+      editRawImg: null,
+      editWarpedCanvas: null,
+      editDraggingIdx: -1,
+      editTab: 'crop',
+      // Batch filter modal
+      batchFilter: 'sharp',
+      batchIntensity: 'medium'
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function generateDefaultDocName() {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `Tai_lieu_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+    }
+
+    function uid() {
+      return 'id_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    }
+
+    function showToast(msg, type = 'info') {
+      const colors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-red-600 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `animate-toast px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      $('toastContainer').appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 200ms';
+        setTimeout(() => el.remove(), 220);
+      }, 2600);
+    }
+
+    function showLoading(text = 'Đang xử lý...') {
+      $('loadingText').textContent = text;
+      $('loadingOverlay').classList.remove('hidden');
+    }
+
+    function hideLoading() {
+      $('loadingOverlay').classList.add('hidden');
+    }
+
+    let confirmResolver = null;
+    function askConfirm(title, message, okText = 'Đồng ý') {
+      return new Promise((resolve) => {
+        confirmResolver = resolve;
+        $('confirmTitle').textContent = title;
+        $('confirmMessage').textContent = message;
+        $('btnConfirmOk').textContent = okText;
+        $('confirmModal').classList.remove('hidden');
+      });
+    }
+    $('btnConfirmCancel').addEventListener('click', () => {
+      $('confirmModal').classList.add('hidden');
+      if (confirmResolver) confirmResolver(false);
+    });
+    $('btnConfirmOk').addEventListener('click', () => {
+      $('confirmModal').classList.add('hidden');
+      if (confirmResolver) confirmResolver(true);
+    });
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function loadImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = src;
+      });
+    }
+
+    // ---------- 2. INDEXEDDB LƯU TỰ ĐỘNG TÀI LIỆU GẦN ĐÂY ----------
+    const DB_NAME = 'QuetPDFProDB';
+    const DB_STORE = 'documents';
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(DB_STORE)) {
+            db.createObjectStore(DB_STORE, { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveCurrentDocToDB() {
+      if (!state.docId) return;
+      try {
+        const db = await openDB();
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        const store = tx.objectStore(DB_STORE);
+        if (state.pages.length === 0) {
+          store.delete(state.docId);
+        } else {
+          store.put({
+            id: state.docId,
+            name: state.docName || generateDefaultDocName(),
+            updatedAt: Date.now(),
+            pages: state.pages
+          });
+        }
+        await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = rej; });
+        $('saveStatusText').textContent = 'Đã lưu tự động';
+        updateRecentBadge();
+      } catch (err) {
+        console.warn('IndexedDB save warning:', err);
+        $('saveStatusText').textContent = 'Bộ nhớ đầy';
+      }
+    }
+
+    async function getAllDocsFromDB() {
+      try {
+        const db = await openDB();
+        const tx = db.transaction(DB_STORE, 'readonly');
+        const req = tx.objectStore(DB_STORE).getAll();
+        const docs = await new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = rej; });
+        return docs.sort((a, b) => b.updatedAt - a.updatedAt);
+      } catch {
+        return [];
+      }
+    }
+
+    async function deleteDocFromDB(id) {
+      const db = await openDB();
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).delete(id);
+      await new Promise((res) => { tx.oncomplete = res; });
+      updateRecentBadge();
+    }
+
+    async function updateRecentBadge() {
+      const docs = await getAllDocsFromDB();
+      const badge = $('recentCountBadge');
+      if (docs.length > 0) {
+        badge.textContent = docs.length;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    // ---------- 3. THUẬT TOÁN NHẬN DIỆN MÉP GIẤY A4 NHANH (PURE JS) ----------
+    // Trả về 4 góc chuẩn hóa {x, y} theo thứ tự: TL, TR, BR, BL hoặc null nếu không rõ
+    function detectA4QuadFromCanvas(srcCanvas) {
+      const W = 160;
+      const H = Math.max(90, Math.round((srcCanvas.height / srcCanvas.width) * W));
+      const tmp = document.createElement('canvas');
+      tmp.width = W;
+      tmp.height = H;
+      const ctx = tmp.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(srcCanvas, 0, 0, W, H);
+      const { data } = ctx.getImageData(0, 0, W, H);
+
+      // Tính độ sáng (luminance) và ngưỡng Otsu đơn giản tách tờ giấy sáng khỏi nền tối hơn
+      const lum = new Uint8Array(W * H);
+      const hist = new Int32Array(256);
+      for (let i = 0, p = 0; i < lum.length; i++, p += 4) {
+        const v = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+        lum[i] = v;
+        hist[v]++;
+      }
+
+      // Otsu threshold
+      let total = W * H, sum = 0;
+      for (let t = 0; t < 256; t++) sum += t * hist[t];
+      let sumB = 0, wB = 0, varMax = 0, threshold = 135;
+      for (let t = 0; t < 256; t++) {
+        wB += hist[t];
+        if (wB === 0) continue;
+        const wF = total - wB;
+        if (wF === 0) break;
+        sumB += t * hist[t];
+        const mB = sumB / wB;
+        const mF = (sum - sumB) / wF;
+        const varBetween = wB * wF * (mB - mF) * (mB - mF);
+        if (varBetween > varMax) {
+          varMax = varBetween;
+          threshold = t;
+        }
+      }
+      // Yêu cầu tương phản đủ rõ giữa giấy và nền
+      if (threshold < 75 || threshold > 225) threshold = 140;
+
+      // Tìm điểm cực trị theo 4 hướng đường chéo: (x+y) min=TL, (x-y) max=TR, (x+y) max=BR, (x-y) min=BL
+      // Chỉ xét vùng trong lề 3%..97% để tránh nhiễu viền camera
+      const marginX = Math.floor(W * 0.03);
+      const marginY = Math.floor(H * 0.03);
+      let brightCount = 0;
+      let tl = { x: W, y: H, v: Infinity };
+      let tr = { x: 0, y: H, v: -Infinity };
+      let br = { x: 0, y: 0, v: -Infinity };
+      let bl = { x: W, y: 0, v: Infinity };
+
+      for (let y = marginY; y < H - marginY; y++) {
+        const row = y * W;
+        for (let x = marginX; x < W - marginX; x++) {
+          if (lum[row + x] > threshold) {
+            // Lọc nhiễu đơn điểm: kiểm tra 4 lân cận
+            if (
+              lum[row + x - 1] > threshold &&
+              lum[row + x + 1] > threshold &&
+              lum[row - W + x] > threshold &&
+              lum[row + W + x] > threshold
+            ) {
+              brightCount++;
+              const s = x + y;
+              const d = x - y;
+              if (s < tl.v) tl = { x, y, v: s };
+              if (d > tr.v) tr = { x, y, v: d };
+              if (s > br.v) br = { x, y, v: s };
+              if (d < bl.v) bl = { x, y, v: d };
+            }
+          }
+        }
+      }
+
+      const areaRatio = brightCount / (W * H);
+      if (areaRatio < 0.14 || areaRatio > 0.88) return null;
+
+      // Tính diện tích tứ giác (Shoelace)
+      const pts = [tl, tr, br, bl];
+      let quadArea = 0;
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        quadArea += pts[i].x * pts[j].y - pts[j].x * pts[i].y;
+      }
+      quadArea = Math.abs(quadArea) / 2;
+      const quadRatio = quadArea / (W * H);
+      if (quadRatio < 0.16 || quadRatio > 0.92) return null;
+
+      // Kiểm tra tỷ lệ cạnh hợp lý của giấy A4 (dọc hoặc ngang)
+      const topW = Math.hypot(tr.x - tl.x, tr.y - tl.y);
+      const botW = Math.hypot(br.x - bl.x, br.y - bl.y);
+      const leftH = Math.hypot(bl.x - tl.x, bl.y - tl.y);
+      const rightH = Math.hypot(br.x - tr.x, br.y - tr.y);
+      const avgW = (topW + botW) / 2;
+      const avgH = (leftH + rightH) / 2;
+      if (avgW < W * 0.25 || avgH < H * 0.25) return null;
+      const aspect = Math.min(avgW, avgH) / Math.max(avgW, avgH);
+      if (aspect < 0.45 || aspect > 0.95) return null;
+
+      return [
+        { x: tl.x / W, y: tl.y / H },
+        { x: tr.x / W, y: tr.y / H },
+        { x: br.x / W, y: br.y / H },
+        { x: bl.x / W, y: bl.y / H }
+      ];
+    }
+
+    function getDefaultFullCorners() {
+      return [
+        { x: 0.02, y: 0.02 },
+        { x: 0.98, y: 0.02 },
+        { x: 0.98, y: 0.98 },
+        { x: 0.02, y: 0.98 }
+      ];
+    }
+
+    // ---------- 4. BIẾN ĐỔI PHỐI CẢNH (HOMOGRAPHY 3x3 PURE JS) ----------
+    function solveLinearSystem8(A, b) {
+      const n = 8;
+      const M = A.map((row, i) => [...row, b[i]]);
+      for (let col = 0; col < n; col++) {
+        let maxRow = col;
+        for (let r = col + 1; r < n; r++) {
+          if (Math.abs(M[r][col]) > Math.abs(M[maxRow][col])) maxRow = r;
+        }
+        [M[col], M[maxRow]] = [M[maxRow], M[col]];
+        const pivot = M[col][col];
+        if (Math.abs(pivot) < 1e-10) return null;
+        for (let c = col; c <= n; c++) M[col][c] /= pivot;
+        for (let r = 0; r < n; r++) {
+          if (r === col) continue;
+          const factor = M[r][col];
+          for (let c = col; c <= n; c++) M[r][c] -= factor * M[col][c];
+        }
+      }
+      return M.map((row) => row[n]);
+    }
+
+    // Tính ma trận Homography từ đích (dst) -> nguồn (src) để inverse-mapping
+    function computeHomography(dstPts, srcPts) {
+      const A = [];
+      const b = [];
+      for (let i = 0; i < 4; i++) {
+        const x = dstPts[i].x, y = dstPts[i].y;
+        const u = srcPts[i].x, v = srcPts[i].y;
+        A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
+        b.push(u);
+        A.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
+        b.push(v);
+      }
+      const h = solveLinearSystem8(A, b);
+      if (!h) return null;
+      return [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
+    }
+
+    function rotateCanvas(srcCanvas, degrees) {
+      const deg = ((degrees % 360) + 360) % 360;
+      if (deg === 0) return srcCanvas;
+      const out = document.createElement('canvas');
+      if (deg === 90 || deg === 270) {
+        out.width = srcCanvas.height;
+        out.height = srcCanvas.width;
+      } else {
+        out.width = srcCanvas.width;
+        out.height = srcCanvas.height;
+      }
+      const ctx = out.getContext('2d');
+      ctx.translate(out.width / 2, out.height / 2);
+      ctx.rotate((deg * Math.PI) / 180);
+      ctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
+      return out;
+    }
+
+    function warpPerspectiveToCanvas(img, normCorners, rotation = 0) {
+      // Vẽ ảnh nguồn lên canvas giới hạn kích thước hợp lý để nhanh & nét
+      const scale = Math.min(1, MAX_WORK_DIM / Math.max(img.width, img.height));
+      const sw = Math.round(img.width * scale);
+      const sh = Math.round(img.height * scale);
+      const srcCanvas = document.createElement('canvas');
+      srcCanvas.width = sw;
+      srcCanvas.height = sh;
+      const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+      sctx.drawImage(img, 0, 0, sw, sh);
+
+      const srcPts = normCorners.map((p) => ({ x: p.x * sw, y: p.y * sh }));
+      const wTop = Math.hypot(srcPts[1].x - srcPts[0].x, srcPts[1].y - srcPts[0].y);
+      const wBot = Math.hypot(srcPts[2].x - srcPts[3].x, srcPts[2].y - srcPts[3].y);
+      const hLeft = Math.hypot(srcPts[3].x - srcPts[0].x, srcPts[3].y - srcPts[0].y);
+      const hRight = Math.hypot(srcPts[2].x - srcPts[1].x, srcPts[2].y - srcPts[1].y);
+
+      let dw = Math.max(300, Math.round(Math.max(wTop, wBot)));
+      let dh = Math.max(300, Math.round(Math.max(hLeft, hRight)));
+      const dScale = Math.min(1, 2000 / Math.max(dw, dh));
+      dw = Math.round(dw * dScale);
+      dh = Math.round(dh * dScale);
+
+      const dstPts = [
+        { x: 0, y: 0 },
+        { x: dw - 1, y: 0 },
+        { x: dw - 1, y: dh - 1 },
+        { x: 0, y: dh - 1 }
+      ];
+
+      const H = computeHomography(dstPts, srcPts);
+      const dstCanvas = document.createElement('canvas');
+      dstCanvas.width = dw;
+      dstCanvas.height = dh;
+      const dctx = dstCanvas.getContext('2d');
+
+      if (!H) {
+        dctx.drawImage(srcCanvas, 0, 0, dw, dh);
+        return rotateCanvas(dstCanvas, rotation);
+      }
+
+      const srcData = sctx.getImageData(0, 0, sw, sh).data;
+      const dstImg = dctx.createImageData(dw, dh);
+      const dstData = dstImg.data;
+      const [h0, h1, h2, h3, h4, h5, h6, h7] = H;
+
+      // Inverse mapping với nội suy song tuyến tính (bilinear interpolation) cho chữ siêu mượt
+      for (let y = 0; y < dh; y++) {
+        const rowOff = y * dw * 4;
+        for (let x = 0; x < dw; x++) {
+          const denom = h6 * x + h7 * y + 1;
+          const u = (h0 * x + h1 * y + h2) / denom;
+          const v = (h3 * x + h4 * y + h5) / denom;
+          const x0 = u | 0;
+          const y0 = v | 0;
+          const idx = rowOff + x * 4;
+
+          if (x0 >= 0 && x0 < sw - 1 && y0 >= 0 && y0 < sh - 1) {
+            const fx = u - x0;
+            const fy = v - y0;
+            const ifx = 1 - fx;
+            const ify = 1 - fy;
+            const i00 = (y0 * sw + x0) * 4;
+            const i10 = i00 + 4;
+            const i01 = i00 + sw * 4;
+            const i11 = i01 + 4;
+
+            const w00 = ifx * ify, w10 = fx * ify, w01 = ifx * fy, w11 = fx * fy;
+            dstData[idx]     = srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
+            dstData[idx + 1] = srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11;
+            dstData[idx + 2] = srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11;
+            dstData[idx + 3] = 255;
+          } else {
+            dstData[idx] = dstData[idx + 1] = dstData[idx + 2] = 255;
+            dstData[idx + 3] = 255;
+          }
+        }
+      }
+
+      dctx.putImageData(dstImg, 0, 0);
+      return rotateCanvas(dstCanvas, rotation);
+    }
+
+    // ---------- 5. BỘ LỌC TĂNG NÉT TÀI LIỆU CHUYÊN DỤNG ----------
+    function applyDocumentFilter(sourceCanvas, filter = 'sharp', intensity = 'medium') {
+      const w = sourceCanvas.width;
+      const h = sourceCanvas.height;
+      const out = document.createElement('canvas');
+      out.width = w;
+      out.height = h;
+      const ctx = out.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(sourceCanvas, 0, 0);
+
+      if (filter === 'original') return out;
+
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+
+      // Ước lượng nền sáng cục bộ (khử bóng đổ) bằng canvas thu nhỏ rồi phóng lại
+      let bgData = null;
+      if (filter === 'sharp' || filter === 'bw') {
+        const bgScale = Math.max(16, Math.round(Math.min(w, h) / 28));
+        const bgC = document.createElement('canvas');
+        bgC.width = Math.max(8, Math.round(w / bgScale));
+        bgC.height = Math.max(8, Math.round(h / bgScale));
+        const bctx = bgC.getContext('2d');
+        bctx.drawImage(sourceCanvas, 0, 0, bgC.width, bgC.height);
+        const upC = document.createElement('canvas');
+        upC.width = w;
+        upC.height = h;
+        const uctx = upC.getContext('2d');
+        uctx.drawImage(bgC, 0, 0, w, h);
+        bgData = uctx.getImageData(0, 0, w, h).data;
+      }
+
+      const factorMap = { light: 0.7, medium: 1.0, strong: 1.35 };
+      const k = factorMap[intensity] || 1.0;
+
+      if (filter === 'sharp') {
+        // Làm trắng nền giấy, khử bóng đổ, giữ màu chữ/dấu đỏ nhưng tăng độ sắc nét
+        const whiteClip = intensity === 'strong' ? 215 : intensity === 'light' ? 238 : 226;
+        const contrast = 1.28 * k;
+        for (let i = 0; i < d.length; i += 4) {
+          const br = Math.max(95, bgData[i]);
+          const bg = Math.max(95, bgData[i + 1]);
+          const bb = Math.max(95, bgData[i + 2]);
+
+          let r = (d[i] / br) * 248;
+          let g = (d[i + 1] / bg) * 248;
+          let b = (d[i + 2] / bb) * 248;
+
+          // Đẩy nền sáng về trắng tinh
+          const avg = (r + g + b) / 3;
+          if (avg > whiteClip) {
+            r = g = b = 255;
+          } else {
+            r = Math.min(255, Math.max(0, (r - 128) * contrast + 128));
+            g = Math.min(255, Math.max(0, (g - 128) * contrast + 128));
+            b = Math.min(255, Math.max(0, (b - 128) * contrast + 128));
+          }
+          d[i] = r; d[i + 1] = g; d[i + 2] = b;
+        }
+      } else if (filter === 'bw') {
+        // Trắng đen tương phản cao cho văn bản / đề thi
+        const thresh = intensity === 'strong' ? 205 : intensity === 'light' ? 175 : 192;
+        for (let i = 0; i < d.length; i += 4) {
+          const lum = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+          const bgLum = Math.max(90, bgData[i] * 0.299 + bgData[i + 1] * 0.587 + bgData[i + 2] * 0.114);
+          const norm = (lum / bgLum) * 245;
+          let v;
+          if (norm > thresh) v = 255;
+          else if (norm < thresh - 45) v = 12;
+          else v = Math.round(((norm - (thresh - 45)) / 45) * 243 + 12);
+          d[i] = d[i + 1] = d[i + 2] = v;
+        }
+      } else if (filter === 'gray') {
+        // Grayscale sạch
+        const contrast = 1.18 * k;
+        for (let i = 0; i < d.length; i += 4) {
+          let lum = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+          lum = Math.min(255, Math.max(0, (lum - 128) * contrast + 134));
+          d[i] = d[i + 1] = d[i + 2] = lum;
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      return out;
+    }
+
+    async function processPageData(rawDataUrl, corners, rotation, filter, intensity) {
+      const img = await loadImage(rawDataUrl);
+      const warped = warpPerspectiveToCanvas(img, corners, rotation);
+      const filtered = applyDocumentFilter(warped, filter, intensity);
+      return filtered.toDataURL('image/jpeg', 0.9);
+    }
+
+    // ---------- 6. RENDER GIAO DIỆN CHÍNH ----------
+    function renderPagesGrid() {
+      const grid = $('pagesGrid');
+      const empty = $('emptyState');
+      const count = state.pages.length;
+
+      $('pageCountPill').textContent = `${count} trang`;
+      $('btnExportModal').disabled = count === 0;
+      $('btnBatchFilter').disabled = count === 0;
+      $('btnCamDone').textContent = `Xong (${count})`;
+
+      if (count === 0) {
+        empty.classList.remove('hidden');
+        grid.classList.add('hidden');
+        grid.innerHTML = '';
+        return;
+      }
+
+      empty.classList.add('hidden');
+      grid.classList.remove('hidden');
+      grid.innerHTML = '';
+
+      state.pages.forEach((page, idx) => {
+        const card = document.createElement('div');
+        card.className = 'group bg-slate-50 rounded-2xl border border-slate-200/90 overflow-hidden flex flex-col shadow-xs hover:border-brand-400 transition';
+        card.innerHTML = `
+          <div class="relative aspect-[210/297] bg-white overflow-hidden cursor-pointer" data-action="edit" data-idx="${idx}">
+            <img src="${page.processedDataUrl}" alt="Trang ${idx + 1}" class="w-full h-full object-contain bg-slate-100" loading="lazy" />
+            <span class="absolute top-2 left-2 px-2 py-0.5 rounded-lg bg-slate-900/75 text-white text-[11px] font-bold backdrop-blur-xs">Trang ${idx + 1}</span>
+            <button type="button" data-action="delete" data-idx="${idx}" class="absolute top-2 right-2 w-7 h-7 rounded-lg bg-red-600/90 hover:bg-red-600 text-white flex items-center justify-center shadow" title="Xóa trang">
+              <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+          </div>
+          <div class="p-1.5 bg-white border-t border-slate-100 grid grid-cols-4 gap-1">
+            <button type="button" data-action="rotate" data-idx="${idx}" class="py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center" title="Xoay 90°">
+              <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+            </button>
+            <button type="button" data-action="edit" data-idx="${idx}" class="py-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 flex items-center justify-center" title="Cắt 4 góc & Bộ lọc">
+              <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+            </button>
+            <button type="button" data-action="left" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} class="py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center disabled:opacity-30" title="Chuyển lên trước">
+              <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
+            </button>
+            <button type="button" data-action="right" data-idx="${idx}" ${idx === count - 1 ? 'disabled' : ''} class="py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center disabled:opacity-30" title="Chuyển ra sau">
+              <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+            </button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+
+      // Nút "+ Thêm trang" ở cuối lưới
+      const addCard = document.createElement('button');
+      addCard.type = 'button';
+      addCard.className = 'aspect-[210/297] rounded-2xl border-2 border-dashed border-slate-300 hover:border-brand-500 hover:bg-brand-50/50 transition flex flex-col items-center justify-center gap-2 text-slate-500 hover:text-brand-600 p-3';
+      addCard.innerHTML = `
+        <div class="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+        </div>
+        <span class="text-xs font-bold">+ Thêm trang</span>
+      `;
+      addCard.addEventListener('click', openCameraScanner);
+      grid.appendChild(addCard);
+    }
+
+    // Xử lý click trên các nút của từng trang
+    $('pagesGrid').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const idx = Number(btn.dataset.idx);
+      const page = state.pages[idx];
+      if (!page) return;
+
+      if (action === 'delete') {
+        const ok = await askConfirm('Xóa trang này?', `Bạn có chắc muốn xóa Trang ${idx + 1} khỏi tài liệu?`, 'Xóa trang');
+        if (ok) {
+          state.pages.splice(idx, 1);
+          renderPagesGrid();
+          saveCurrentDocToDB();
+          showToast('Đã xóa trang');
+        }
+      } else if (action === 'left' && idx > 0) {
+        [state.pages[idx - 1], state.pages[idx]] = [state.pages[idx], state.pages[idx - 1]];
+        renderPagesGrid();
+        saveCurrentDocToDB();
+      } else if (action === 'right' && idx < state.pages.length - 1) {
+        [state.pages[idx + 1], state.pages[idx]] = [state.pages[idx], state.pages[idx + 1]];
+        renderPagesGrid();
+        saveCurrentDocToDB();
+      } else if (action === 'rotate') {
+        showLoading('Đang xoay trang...');
+        try {
+          page.rotation = (page.rotation + 90) % 360;
+          page.processedDataUrl = await processPageData(page.rawDataUrl, page.corners, page.rotation, page.filter, page.intensity);
+          renderPagesGrid();
+          saveCurrentDocToDB();
+        } finally {
+          hideLoading();
+        }
+      } else if (action === 'edit') {
+        openPageEditor(idx);
+      }
+    });
+
+    // ---------- 7. NHẬP ẢNH TỪ MÁY / CAMERA HỆ THỐNG ----------
+    async function addImageFiles(fileList) {
+      const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+      if (files.length === 0) return;
+
+      showLoading(`Đang xử lý ${files.length} ảnh...`);
+      try {
+        for (let i = 0; i < files.length; i++) {
+          $('loadingText').textContent = `Đang quét & tăng nét ảnh ${i + 1}/${files.length}...`;
+          const rawUrl = await fileToResizedDataUrl(files[i], MAX_WORK_DIM);
+          const img = await loadImage(rawUrl);
+          const tmpC = document.createElement('canvas');
+          tmpC.width = img.width;
+          tmpC.height = img.height;
+          tmpC.getContext('2d').drawImage(img, 0, 0);
+
+          const detected = detectA4QuadFromCanvas(tmpC) || getDefaultFullCorners();
+          const processedUrl = await processPageData(rawUrl, detected, 0, state.defaultFilter, state.defaultIntensity);
+
+          state.pages.push({
+            id: uid(),
+            rawDataUrl: rawUrl,
+            processedDataUrl: processedUrl,
+            corners: detected,
+            rotation: 0,
+            filter: state.defaultFilter,
+            intensity: state.defaultIntensity
+          });
+        }
+        renderPagesGrid();
+        await saveCurrentDocToDB();
+        showToast(`Đã thêm ${files.length} trang tài liệu`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Có lỗi khi đọc ảnh, vui lòng thử lại', 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function fileToResizedDataUrl(file, maxDim) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = async (e) => {
+          try {
+            const img = await loadImage(e.target.result);
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const c = document.createElement('canvas');
+            c.width = Math.round(img.width * scale);
+            c.height = Math.round(img.height * scale);
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            resolve(c.toDataURL('image/jpeg', 0.92));
+          } catch (err) {
+            reject(err);
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    $('btnImportImages').addEventListener('click', () => $('fileInputMultiple').click());
+    $('btnNativeCamera').addEventListener('click', () => $('fileInputNativeCam').click());
+    $('fileInputMultiple').addEventListener('change', (e) => { addImageFiles(e.target.files); e.target.value = ''; });
+    $('fileInputNativeCam').addEventListener('change', (e) => { addImageFiles(e.target.files); e.target.value = ''; });
+
+    // ---------- 8. CHẾ ĐỘ QUÉT CAMERA TRỰC TIẾP & NHẬN DIỆN A4 ----------
+    const camOffscreen = document.createElement('canvas');
+
+    async function openCameraScanner() {
+      $('cameraOverlay').classList.remove('hidden');
+      $('cameraErrorBox').classList.add('hidden');
+      updateCamBatchUI();
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showCameraError('Trình duyệt không hỗ trợ truy cập Camera trực tiếp (yêu cầu HTTPS). Bạn hãy dùng Camera hệ thống hoặc Nhập ảnh từ máy.');
+        return;
+      }
+
+      try {
+        const constraints = {
+          audio: false,
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 2560 },
+            height: { ideal: 1920 }
+          }
+        };
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        state.camStream = stream;
+        const video = $('cameraVideo');
+        video.srcObject = stream;
+        await video.play();
+
+        // Kiểm tra hỗ trợ đèn Flash (torch)
+        const track = stream.getVideoTracks()[0];
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        if (caps.torch) {
+          $('btnToggleFlash').classList.remove('hidden');
+        } else {
+          $('btnToggleFlash').classList.add('hidden');
+        }
+
+        state.camRunning = true;
+        state.camDetectedQuad = null;
+        state.camStableSince = 0;
+        state.camCooldownUntil = Date.now() + 800;
+        runCameraLoop();
+      } catch (err) {
+        console.warn('Camera error:', err);
+        let msg = 'Không thể mở camera sau. Vui lòng cấp quyền truy cập Camera cho trình duyệt hoặc sử dụng Camera hệ thống bên dưới.';
+        if (err.name === 'NotAllowedError') msg = 'Bạn đã từ chối quyền Camera. Hãy bật lại quyền Camera trong cài đặt trình duyệt hoặc dùng Camera hệ thống.';
+        if (err.name === 'NotFoundError') msg = 'Không tìm thấy camera trên thiết bị này. Hãy dùng nút Nhập ảnh từ máy.';
+        showCameraError(msg);
+      }
+    }
+
+    function showCameraError(msg) {
+      $('cameraErrorText').textContent = msg;
+      $('cameraErrorBox').classList.remove('hidden');
+    }
+
+    function closeCameraScanner() {
+      state.camRunning = false;
+      if (state.camRafId) cancelAnimationFrame(state.camRafId);
+      if (state.camStream) {
+        state.camStream.getTracks().forEach((t) => t.stop());
+        state.camStream = null;
+      }
+      state.camTorchOn = false;
+      $('cameraVideo').srcObject = null;
+      $('cameraOverlay').classList.add('hidden');
+      $('autoCaptureRing').classList.add('hidden');
+    }
+
+    function updateCamBatchUI() {
+      const count = state.pages.length;
+      $('btnCamDone').textContent = `Xong (${count})`;
+      if (count > 0) {
+        $('btnCamThumb').classList.remove('hidden');
+        $('camEmptyHint').classList.add('hidden');
+        $('camLastThumbImg').src = state.pages[count - 1].processedDataUrl;
+        $('camBatchCount').textContent = count;
+      } else {
+        $('btnCamThumb').classList.add('hidden');
+        $('camEmptyHint').classList.remove('hidden');
+      }
+    }
+
+    function runCameraLoop() {
+      if (!state.camRunning) return;
+      const video = $('cameraVideo');
+      const overlay = $('cameraOverlayCanvas');
+      const now = performance.now();
+
+      if (video.readyState >= 2 && video.videoWidth > 0) {
+        const rect = overlay.getBoundingClientRect();
+        if (overlay.width !== Math.round(rect.width) || overlay.height !== Math.round(rect.height)) {
+          overlay.width = Math.round(rect.width);
+          overlay.height = Math.round(rect.height);
+        }
+
+        // Chạy nhận diện A4 ~12-15fps để mượt pin
+        if (now - state.camLastDetectTime > 75) {
+          state.camLastDetectTime = now;
+          camOffscreen.width = 240;
+          camOffscreen.height = Math.round((video.videoHeight / video.videoWidth) * 240);
+          camOffscreen.getContext('2d').drawImage(video, 0, 0, camOffscreen.width, camOffscreen.height);
+          const quad = detectA4QuadFromCanvas(camOffscreen);
+
+          if (quad) {
+            // Làm mượt chuyển động (EMA)
+            if (!state.camDetectedQuad) {
+              state.camDetectedQuad = quad;
+            } else {
+              state.camDetectedQuad = state.camDetectedQuad.map((p, i) => ({
+                x: p.x * 0.65 + quad[i].x * 0.35,
+                y: p.y * 0.65 + quad[i].y * 0.35
+              }));
+            }
+          } else {
+            state.camDetectedQuad = null;
+            state.camStableSince = 0;
+          }
+        }
+
+        drawCameraOverlay(overlay, video);
+        handleAutoCaptureCheck();
+      }
+
+      state.camRafId = requestAnimationFrame(runCameraLoop);
+    }
+
+    function drawCameraOverlay(canvas, video) {
+      const ctx = canvas.getContext('2d');
+      const cw = canvas.width, ch = canvas.height;
+      ctx.clearRect(0, 0, cw, ch);
+
+      // Tính khung A4 chuẩn ở giữa màn hình
+      let fw = cw * 0.84;
+      let fh = fw / A4_RATIO;
+      if (fh > ch * 0.82) {
+        fh = ch * 0.82;
+        fw = fh * A4_RATIO;
+      }
+      const fx = (cw - fw) / 2;
+      const fy = (ch - fh) / 2;
+
+      // Vẽ lưới căn thẳng nếu đang bật
+      if (state.camShowGrid) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(fx + fw / 3, fy); ctx.lineTo(fx + fw / 3, fy + fh);
+        ctx.moveTo(fx + (2 * fw) / 3, fy); ctx.lineTo(fx + (2 * fw) / 3, fy + fh);
+        ctx.moveTo(fx, fy + fh / 3); ctx.lineTo(fx + fw, fy + fh / 3);
+        ctx.moveTo(fx, fy + (2 * fh) / 3); ctx.lineTo(fx + fw, fy + (2 * fh) / 3);
+        ctx.stroke();
+      }
+
+      // Vẽ 4 góc định vị A4
+      const cornerLen = 26;
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      // TL
+      ctx.moveTo(fx, fy + cornerLen); ctx.lineTo(fx, fy); ctx.lineTo(fx + cornerLen, fy);
+      // TR
+      ctx.moveTo(fx + fw - cornerLen, fy); ctx.lineTo(fx + fw, fy); ctx.lineTo(fx + fw, fy + cornerLen);
+      // BR
+      ctx.moveTo(fx + fw, fy + fh - cornerLen); ctx.lineTo(fx + fw, fy + fh); ctx.lineTo(fx + fw - cornerLen, fy + fh);
+      // BL
+      ctx.moveTo(fx + cornerLen, fy + fh); ctx.lineTo(fx, fy + fh); ctx.lineTo(fx, fy + fh - cornerLen);
+      ctx.stroke();
+
+      // Ánh xạ tọa độ video (object-cover) sang tọa độ canvas overlay
+      if (state.camDetectedQuad) {
+        const vRatio = video.videoWidth / video.videoHeight;
+        const cRatio = cw / ch;
+        let renderW, renderH, offX, offY;
+        if (vRatio > cRatio) {
+          renderH = ch;
+          renderW = ch * vRatio;
+          offX = (cw - renderW) / 2;
+          offY = 0;
+        } else {
+          renderW = cw;
+          renderH = cw / vRatio;
+          offX = 0;
+          offY = (ch - renderH) / 2;
+        }
+
+        const pts = state.camDetectedQuad.map((p) => ({
+          x: offX + p.x * renderW,
+          y: offY + p.y * renderH
+        }));
+
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+        ctx.strokeStyle = '#10B981';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 4 chấm góc xanh
+        ctx.fillStyle = '#10B981';
+        pts.forEach((p) => {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+    }
+
+    function handleAutoCaptureCheck() {
+      const pill = $('cameraStatusPill');
+      const ring = $('autoCaptureRing');
+      const circle = $('autoProgressCircle');
+
+      if (!state.camDetectedQuad) {
+        pill.textContent = 'Đưa tờ giấy A4 vào khung...';
+        ring.classList.add('hidden');
+        return;
+      }
+
+      if (!state.camAutoCapture) {
+        pill.textContent = 'Đã nhận diện giấy A4 • Bấm chụp';
+        ring.classList.add('hidden');
+        return;
+      }
+
+      if (Date.now() < state.camCooldownUntil) {
+        pill.textContent = 'Đổi sang trang tiếp theo...';
+        ring.classList.add('hidden');
+        return;
+      }
+
+      // Kiểm tra độ ổn định của 4 góc
+      if (!state.camLastStableQuad) {
+        state.camLastStableQuad = state.camDetectedQuad;
+        state.camStableSince = Date.now();
+      } else {
+        const diff = state.camDetectedQuad.reduce((acc, p, i) => {
+          return acc + Math.hypot(p.x - state.camLastStableQuad[i].x, p.y - state.camLastStableQuad[i].y);
+        }, 0);
+        if (diff > 0.06) {
+          state.camLastStableQuad = state.camDetectedQuad;
+          state.camStableSince = Date.now();
+        }
+      }
+
+      const elapsed = Date.now() - state.camStableSince;
+      const targetMs = 800; // 0.8 giây ổn định -> tự chụp
+      const progress = Math.min(1, elapsed / targetMs);
+
+      pill.textContent = 'Giữ yên... Đang tự động chụp A4';
+      ring.classList.remove('hidden');
+      circle.style.strokeDashoffset = (163.36 * (1 - progress)).toFixed(1);
+
+      if (elapsed >= targetMs) {
+        ring.classList.add('hidden');
+        state.camCooldownUntil = Date.now() + 1600;
+        state.camStableSince = 0;
+        captureFromCamera();
+      }
+    }
+
+    async function captureFromCamera() {
+      const video = $('cameraVideo');
+      if (!video || video.videoWidth === 0) return;
+
+      // Hiệu ứng nháy màn trập
+      const flash = $('shutterFlash');
+      flash.classList.remove('hidden', 'animate-shutter');
+      void flash.offsetWidth;
+      flash.classList.add('animate-shutter');
+
+      // Chụp khung hình độ phân giải cao từ video
+      const scale = Math.min(1, MAX_WORK_DIM / Math.max(video.videoWidth, video.videoHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(video.videoWidth * scale);
+      c.height = Math.round(video.videoHeight * scale);
+      c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+
+      const rawDataUrl = c.toDataURL('image/jpeg', 0.92);
+      const corners = state.camDetectedQuad
+        ? state.camDetectedQuad.map((p) => ({ ...p }))
+        : detectA4QuadFromCanvas(c) || getDefaultFullCorners();
+
+      const processedDataUrl = await processPageData(rawDataUrl, corners, 0, state.defaultFilter, state.defaultIntensity);
+
+      state.pages.push({
+        id: uid(),
+        rawDataUrl,
+        processedDataUrl,
+        corners,
+        rotation: 0,
+        filter: state.defaultFilter,
+        intensity: state.defaultIntensity
+      });
+
+      renderPagesGrid();
+      updateCamBatchUI();
+      saveCurrentDocToDB();
+
+      if (!state.camBatchMode) {
+        closeCameraScanner();
+        openPageEditor(state.pages.length - 1);
+      } else {
+        showToast(`Đã chụp Trang ${state.pages.length}`, 'success');
+      }
+    }
+
+    // Nút điều khiển Camera
+    $('btnOpenCamera').addEventListener('click', openCameraScanner);
+    $('btnBottomScan').addEventListener('click', openCameraScanner);
+    $('btnCloseCamera').addEventListener('click', closeCameraScanner);
+    $('btnCamDone').addEventListener('click', closeCameraScanner);
+    $('btnShutter').addEventListener('click', captureFromCamera);
+    $('btnCamThumb').addEventListener('click', () => {
+      if (state.pages.length > 0) {
+        closeCameraScanner();
+        openPageEditor(state.pages.length - 1);
+      }
+    });
+
+    $('btnToggleAuto').addEventListener('click', () => {
+      state.camAutoCapture = !state.camAutoCapture;
+      const btn = $('btnToggleAuto');
+      btn.className = state.camAutoCapture
+        ? 'px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-emerald-500/90 text-white flex items-center gap-1 transition'
+        : 'px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-white/15 text-slate-200 flex items-center gap-1 transition';
+      showToast(state.camAutoCapture ? 'Đã bật Tự động chụp A4' : 'Đã tắt Tự động chụp');
+    });
+
+    $('btnToggleBatch').addEventListener('click', () => {
+      state.camBatchMode = !state.camBatchMode;
+      const btn = $('btnToggleBatch');
+      btn.textContent = state.camBatchMode ? 'Hàng loạt' : 'Chụp đơn';
+      btn.className = state.camBatchMode
+        ? 'px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-brand-600 text-white transition'
+        : 'px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-white/15 text-slate-200 transition';
+    });
+
+    $('btnToggleGrid').addEventListener('click', () => {
+      state.camShowGrid = !state.camShowGrid;
+      $('btnToggleGrid').classList.toggle('bg-brand-600', state.camShowGrid);
+      $('btnToggleGrid').classList.toggle('bg-white/15', !state.camShowGrid);
+    });
+
+    $('btnToggleFlash').addEventListener('click', async () => {
+      if (!state.camStream) return;
+      const track = state.camStream.getVideoTracks()[0];
+      try {
+        state.camTorchOn = !state.camTorchOn;
+        await track.applyConstraints({ advanced: [{ torch: state.camTorchOn }] });
+        $('btnToggleFlash').classList.toggle('bg-amber-500', state.camTorchOn);
+        $('btnToggleFlash').classList.toggle('bg-white/15', !state.camTorchOn);
+      } catch {
+        showToast('Thiết bị không hỗ trợ bật đèn Flash', 'error');
+      }
+    });
+
+    $('btnErrUseNativeCam').addEventListener('click', () => { closeCameraScanner(); $('fileInputNativeCam').click(); });
+    $('btnErrImport').addEventListener('click', () => { closeCameraScanner(); $('fileInputMultiple').click(); });
+    $('btnErrClose').addEventListener('click', closeCameraScanner);
+
+    // ---------- 9. TRÌNH CHỈNH SỬA TRANG (CẮT 4 GÓC + Ô PHÓNG ĐẠI + BỘ LỌC) ----------
+    async function openPageEditor(idx) {
+      const page = state.pages[idx];
+      if (!page) return;
+      state.editIndex = idx;
+      state.editCorners = page.corners.map((p) => ({ ...p }));
+      state.editRotation = page.rotation;
+      state.editFilter = page.filter;
+      state.editIntensity = page.intensity;
+      state.editRawImg = await loadImage(page.rawDataUrl);
+
+      $('editorTitle').textContent = `Chỉnh sửa Trang ${idx + 1}`;
+      $('editorModal').classList.remove('hidden');
+      switchEditorTab('crop');
+      updateFilterButtonsUI();
+    }
+
+    function switchEditorTab(tab) {
+      state.editTab = tab;
+      const isCrop = tab === 'crop';
+      $('cropView').classList.toggle('hidden', !isCrop);
+      $('cropToolbar').classList.toggle('hidden', !isCrop);
+      $('filterView').classList.toggle('hidden', isCrop);
+      $('filterToolbar').classList.toggle('hidden', isCrop);
+
+      $('tabCrop').className = isCrop
+        ? 'px-4 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white transition'
+        : 'px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:text-white transition';
+      $('tabFilter').className = !isCrop
+        ? 'px-4 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white transition'
+        : 'px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:text-white transition';
+
+      if (isCrop) {
+        drawCropCanvas();
+      } else {
+        renderFilterPreview();
+      }
+    }
+
+    function drawCropCanvas() {
+      const canvas = $('cropCanvas');
+      const img = state.editRawImg;
+      if (!img) return;
+      const container = $('cropView').getBoundingClientRect();
+      const maxW = Math.max(240, container.width - 12);
+      const maxH = Math.max(240, container.height - 12);
+      const scale = Math.min(maxW / img.width, maxH / img.height);
+      const cw = Math.round(img.width * scale);
+      const ch = Math.round(img.height * scale);
+
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, cw, ch);
+
+      // Phủ tối vùng ngoài tứ giác
+      const pts = state.editCorners.map((p) => ({ x: p.x * cw, y: p.y * ch }));
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.48)';
+      ctx.beginPath();
+      ctx.rect(0, 0, cw, ch);
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 3; i >= 0; i--) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.closePath();
+      ctx.fill('evenodd');
+      ctx.restore();
+
+      // Viền khung cắt xanh dương
+      ctx.strokeStyle = '#3B82F6';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.closePath();
+      ctx.stroke();
+
+      // 4 nút kéo góc lớn dễ chạm
+      pts.forEach((p, i) => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, i === state.editDraggingIdx ? 15 : 12, 0, Math.PI * 2);
+        ctx.fillStyle = i === state.editDraggingIdx ? '#10B981' : '#2563EB';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.stroke();
+      });
+    }
+
+    function updateLoupe(normX, normY) {
+      const img = state.editRawImg;
+      if (!img) return;
+      const loupeBox = $('loupeBox');
+      loupeBox.classList.remove('hidden');
+      // Tự động đặt ô phóng đại ở góc đối diện ngón tay để không bị che
+      if (normX < 0.45 && normY < 0.45) {
+        loupeBox.style.left = 'auto';
+        loupeBox.style.right = '12px';
+      } else {
+        loupeBox.style.right = 'auto';
+        loupeBox.style.left = '12px';
+      }
+
+      const lCanvas = $('loupeCanvas');
+      const lctx = lCanvas.getContext('2d');
+      const zoomSize = Math.min(img.width, img.height) * 0.16;
+      const sx = normX * img.width - zoomSize / 2;
+      const sy = normY * img.height - zoomSize / 2;
+      lctx.fillStyle = '#000';
+      lctx.fillRect(0, 0, lCanvas.width, lCanvas.height);
+      lctx.drawImage(img, sx, sy, zoomSize, zoomSize, 0, 0, lCanvas.width, lCanvas.height);
+    }
+
+    function getCanvasNormPos(canvas, clientX, clientY) {
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: Math.min(1, Math.max(0, (clientX - r.left) / r.width)),
+        y: Math.min(1, Math.max(0, (clientY - r.top) / r.height))
+      };
+    }
+
+    function onCropPointerDown(clientX, clientY) {
+      const canvas = $('cropCanvas');
+      const pos = getCanvasNormPos(canvas, clientX, clientY);
+      let bestIdx = -1, bestDist = 0.12;
+      state.editCorners.forEach((p, i) => {
+        const d = Math.hypot(p.x - pos.x, p.y - pos.y);
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+      });
+      if (bestIdx !== -1) {
+        state.editDraggingIdx = bestIdx;
+        drawCropCanvas();
+        updateLoupe(state.editCorners[bestIdx].x, state.editCorners[bestIdx].y);
+      }
+    }
+
+    function onCropPointerMove(clientX, clientY) {
+      if (state.editDraggingIdx === -1) return;
+      const pos = getCanvasNormPos($('cropCanvas'), clientX, clientY);
+      state.editCorners[state.editDraggingIdx] = pos;
+      drawCropCanvas();
+      updateLoupe(pos.x, pos.y);
+    }
+
+    function onCropPointerUp() {
+      if (state.editDraggingIdx !== -1) {
+        state.editDraggingIdx = -1;
+        $('loupeBox').classList.add('hidden');
+        drawCropCanvas();
+      }
+    }
+
+    const cropCanvasEl = $('cropCanvas');
+    cropCanvasEl.addEventListener('mousedown', (e) => onCropPointerDown(e.clientX, e.clientY));
+    window.addEventListener('mousemove', (e) => onCropPointerMove(e.clientX, e.clientY));
+    window.addEventListener('mouseup', onCropPointerUp);
+    cropCanvasEl.addEventListener('touchstart', (e) => {
+      if (e.touches[0]) { e.preventDefault(); onCropPointerDown(e.touches[0].clientX, e.touches[0].clientY); }
+    }, { passive: false });
+    cropCanvasEl.addEventListener('touchmove', (e) => {
+      if (e.touches[0]) { e.preventDefault(); onCropPointerMove(e.touches[0].clientX, e.touches[0].clientY); }
+    }, { passive: false });
+    cropCanvasEl.addEventListener('touchend', onCropPointerUp);
+
+    function renderFilterPreview(showOriginal = false) {
+      if (!state.editRawImg) return;
+      state.editWarpedCanvas = warpPerspectiveToCanvas(state.editRawImg, state.editCorners, state.editRotation);
+      const preview = showOriginal
+        ? state.editWarpedCanvas
+        : applyDocumentFilter(state.editWarpedCanvas, state.editFilter, state.editIntensity);
+
+      const out = $('filterPreviewCanvas');
+      out.width = preview.width;
+      out.height = preview.height;
+      out.getContext('2d').drawImage(preview, 0, 0);
+    }
+
+    function updateFilterButtonsUI() {
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        const active = btn.dataset.filter === state.editFilter;
+        btn.className = active
+          ? 'filter-btn py-2 px-1 rounded-xl text-xs font-bold border border-brand-500 bg-brand-600 text-white'
+          : 'filter-btn py-2 px-1 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300';
+      });
+      document.querySelectorAll('.intensity-btn').forEach((btn) => {
+        const active = btn.dataset.intensity === state.editIntensity;
+        btn.className = active
+          ? 'intensity-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-brand-600 text-white'
+          : 'intensity-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-300';
+      });
+    }
+
+    $('tabCrop').addEventListener('click', () => switchEditorTab('crop'));
+    $('tabFilter').addEventListener('click', () => switchEditorTab('filter'));
+    $('btnEditorCancel').addEventListener('click', () => $('editorModal').classList.add('hidden'));
+
+    $('btnAutoDetectCrop').addEventListener('click', () => {
+      if (!state.editRawImg) return;
+      const tmp = document.createElement('canvas');
+      tmp.width = state.editRawImg.width;
+      tmp.height = state.editRawImg.height;
+      tmp.getContext('2d').drawImage(state.editRawImg, 0, 0);
+      const quad = detectA4QuadFromCanvas(tmp);
+      if (quad) {
+        state.editCorners = quad;
+        drawCropCanvas();
+        showToast('Đã tự tìm 4 góc giấy A4', 'success');
+      } else {
+        showToast('Không tìm thấy mép rõ ràng, hãy kéo tay 4 góc');
+      }
+    });
+
+    $('btnFullCrop').addEventListener('click', () => {
+      state.editCorners = getDefaultFullCorners();
+      drawCropCanvas();
+    });
+
+    $('btnEditorRotate').addEventListener('click', () => {
+      state.editRotation = (state.editRotation + 90) % 360;
+      showToast(`Đã xoay ${state.editRotation}° (xem kết quả ở tab Bộ lọc)`);
+    });
+
+    document.querySelectorAll('.filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.editFilter = btn.dataset.filter;
+        updateFilterButtonsUI();
+        renderFilterPreview();
+      });
+    });
+
+    document.querySelectorAll('.intensity-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.editIntensity = btn.dataset.intensity;
+        updateFilterButtonsUI();
+        renderFilterPreview();
+      });
+    });
+
+    const btnCompare = $('btnCompareOriginal');
+    btnCompare.addEventListener('mousedown', () => renderFilterPreview(true));
+    btnCompare.addEventListener('mouseup', () => renderFilterPreview(false));
+    btnCompare.addEventListener('mouseleave', () => renderFilterPreview(false));
+    btnCompare.addEventListener('touchstart', (e) => { e.preventDefault(); renderFilterPreview(true); }, { passive: false });
+    btnCompare.addEventListener('touchend', () => renderFilterPreview(false));
+
+    $('btnEditorSave').addEventListener('click', async () => {
+      const page = state.pages[state.editIndex];
+      if (!page) return;
+      showLoading('Đang lưu thay đổi...');
+      try {
+        page.corners = state.editCorners.map((p) => ({ ...p }));
+        page.rotation = state.editRotation;
+        page.filter = state.editFilter;
+        page.intensity = state.editIntensity;
+        page.processedDataUrl = await processPageData(page.rawDataUrl, page.corners, page.rotation, page.filter, page.intensity);
+        renderPagesGrid();
+        await saveCurrentDocToDB();
+        $('editorModal').classList.add('hidden');
+        showToast('Đã lưu trang thành công', 'success');
+      } finally {
+        hideLoading();
+      }
+    });
+
+    $('btnApplyFilterAll').addEventListener('click', async () => {
+      await applyFilterToAllPages(state.editFilter, state.editIntensity);
+      $('editorModal').classList.add('hidden');
+    });
+
+    // ---------- 10. BỘ LỌC CHO TẤT CẢ TRANG ----------
+    async function applyFilterToAllPages(filter, intensity) {
+      if (state.pages.length === 0) return;
+      state.defaultFilter = filter;
+      state.defaultIntensity = intensity;
+      showLoading(`Đang áp dụng bộ lọc cho ${state.pages.length} trang...`);
+      try {
+        for (let i = 0; i < state.pages.length; i++) {
+          $('loadingText').textContent = `Đang xử lý trang ${i + 1}/${state.pages.length}...`;
+          const p = state.pages[i];
+          p.filter = filter;
+          p.intensity = intensity;
+          p.processedDataUrl = await processPageData(p.rawDataUrl, p.corners, p.rotation, filter, intensity);
+        }
+        renderPagesGrid();
+        await saveCurrentDocToDB();
+        showToast('Đã áp dụng bộ lọc cho tất cả trang', 'success');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    $('btnBatchFilter').addEventListener('click', () => $('batchFilterModal').classList.remove('hidden'));
+    $('btnCloseBatchFilter').addEventListener('click', () => $('batchFilterModal').classList.add('hidden'));
+
+    document.querySelectorAll('.bfilter-opt').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.batchFilter = btn.dataset.bfilter;
+        document.querySelectorAll('.bfilter-opt').forEach((b) => {
+          const active = b.dataset.bfilter === state.batchFilter;
+          b.className = active
+            ? 'bfilter-opt p-3 rounded-xl border-2 border-brand-600 bg-brand-50 text-left'
+            : 'bfilter-opt p-3 rounded-xl border border-slate-200 text-left';
+        });
+      });
+    });
+
+    document.querySelectorAll('.bintensity-opt').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.batchIntensity = btn.dataset.bintensity;
+        document.querySelectorAll('.bintensity-opt').forEach((b) => {
+          const active = b.dataset.bintensity === state.batchIntensity;
+          b.className = active
+            ? 'bintensity-opt px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white'
+            : 'bintensity-opt px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600';
+        });
+      });
+    });
+
+    $('btnConfirmBatchFilter').addEventListener('click', async () => {
+      $('batchFilterModal').classList.add('hidden');
+      await applyFilterToAllPages(state.batchFilter, state.batchIntensity);
+    });
+
+    // ---------- 11. XUẤT PDF CHẤT LƯỢNG CAO & CHIA SẺ (ZALO, DRIVE, ONEDRIVE...) ----------
+    $('btnExportModal').addEventListener('click', () => {
+      if (state.pages.length === 0) return;
+      $('exportFileName').value = state.docName || generateDefaultDocName();
+      $('exportProgressWrap').classList.add('hidden');
+      $('exportResultBox').classList.add('hidden');
+      $('shareFallbackNote').classList.add('hidden');
+      $('exportModal').classList.remove('hidden');
+    });
+    $('btnCloseExport').addEventListener('click', () => $('exportModal').classList.add('hidden'));
+
+    async function generatePdfBlob() {
+      const { jsPDF } = window.jspdf;
+      const pageSizeMode = document.querySelector('input[name="pdfPageSize"]:checked').value;
+      const dpi = Number(document.querySelector('input[name="pdfQuality"]:checked').value);
+
+      const qualityMap = {
+        150: { maxPx: 1400, jpeg: 0.78 },
+        220: { maxPx: 1950, jpeg: 0.88 },
+        300: { maxPx: 2500, jpeg: 0.94 }
+      };
+      const cfg = qualityMap[dpi] || qualityMap[220];
+
+      $('exportProgressWrap').classList.remove('hidden');
+      $('exportResultBox').classList.add('hidden');
+      $('exportProgressBar').style.width = '5%';
+      $('exportProgressPct').textContent = '5%';
+
+      let pdf = null;
+      const total = state.pages.length;
+
+      for (let i = 0; i < total; i++) {
+        const pct = Math.round(((i + 0.5) / total) * 90);
+        $('exportProgressLabel').textContent = `Đang ghép trang ${i + 1}/${total}...`;
+        $('exportProgressBar').style.width = pct + '%';
+        $('exportProgressPct').textContent = pct + '%';
+
+        // Nhường UI cập nhật thanh tiến trình
+        await new Promise((r) => setTimeout(r, 15));
+
+        const img = await loadImage(state.pages[i].processedDataUrl);
+        const scale = Math.min(1, cfg.maxPx / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const jpgData = c.toDataURL('image/jpeg', cfg.jpeg);
+
+        const isLandscape = c.width > c.height;
+
+        if (pageSizeMode === 'a4') {
+          const orient = isLandscape ? 'landscape' : 'portrait';
+          const pageW = isLandscape ? 297 : 210;
+          const pageH = isLandscape ? 210 : 297;
+          if (!pdf) {
+            pdf = new jsPDF({ orientation: orient, unit: 'mm', format: 'a4', compress: true });
+          } else {
+            pdf.addPage('a4', orient);
+          }
+          // Căn vừa khít khổ A4 giữ đúng tỷ lệ ảnh
+          const imgRatio = c.width / c.height;
+          const pageRatio = pageW / pageH;
+          let drawW = pageW, drawH = pageH, x = 0, y = 0;
+          if (imgRatio > pageRatio) {
+            drawH = pageW / imgRatio;
+            y = (pageH - drawH) / 2;
+          } else {
+            drawW = pageH * imgRatio;
+            x = (pageW - drawW) / 2;
+          }
+          pdf.addImage(jpgData, 'JPEG', x, y, drawW, drawH, undefined, 'FAST');
+        } else {
+          // Giữ tỷ lệ từng ảnh (quy đổi theo bề ngang chuẩn 210mm)
+          const pageW = 210;
+          const pageH = Math.round((c.height / c.width) * 210);
+          const orient = pageW > pageH ? 'landscape' : 'portrait';
+          if (!pdf) {
+            pdf = new jsPDF({ orientation: orient, unit: 'mm', format: [pageW, pageH], compress: true });
+          } else {
+            pdf.addPage([pageW, pageH], orient);
+          }
+          pdf.addImage(jpgData, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+        }
+      }
+
+      $('exportProgressLabel').textContent = 'Đang đóng gói file PDF...';
+      $('exportProgressBar').style.width = '100%';
+      $('exportProgressPct').textContent = '100%';
+
+      const blob = pdf.output('blob');
+      const rawName = ($('exportFileName').value || state.docName || generateDefaultDocName()).trim().replace(/\.pdf$/i, '');
+      const fileName = `${rawName}.pdf`;
+
+      if (state.lastPdfUrl) URL.revokeObjectURL(state.lastPdfUrl);
+      state.lastPdfBlob = blob;
+      state.lastPdfUrl = URL.createObjectURL(blob);
+      state.lastPdfFileName = fileName;
+
+      $('exportFileStats').textContent = `${formatBytes(blob.size)} · ${total} trang`;
+      $('exportResultBox').classList.remove('hidden');
+
+      return { blob, fileName };
+    }
+
+    function triggerDownload(blob, fileName) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    $('btnBuildAndDownload').addEventListener('click', async () => {
+      try {
+        const { blob, fileName } = await generatePdfBlob();
+        triggerDownload(blob, fileName);
+        showToast(`Đã tải xuống ${fileName}`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Có lỗi khi tạo file PDF', 'error');
+      }
+    });
+
+    $('btnBuildAndShare').addEventListener('click', async () => {
+      try {
+        const { blob, fileName } = await generatePdfBlob();
+        const pdfFile = new File([blob], fileName, { type: 'application/pdf' });
+
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+          await navigator.share({
+            files: [pdfFile],
+            title: fileName,
+            text: `Tài liệu PDF (${state.pages.length} trang) tạo bởi Quét PDF Pro`
+          });
+          showToast('Đã mở chia sẻ thành công', 'success');
+        } else {
+          // Dự phòng khi trình duyệt không hỗ trợ Web Share file
+          triggerDownload(blob, fileName);
+          $('shareFallbackNote').classList.remove('hidden');
+          showToast('Đã tải file PDF để bạn chia sẻ thủ công');
+        }
+      } catch (err) {
+        if (err && err.name !== 'AbortError') {
+          console.error(err);
+          showToast('Không thể mở bảng chia sẻ, đang tải file về máy...');
+          if (state.lastPdfBlob) triggerDownload(state.lastPdfBlob, state.lastPdfFileName);
+          $('shareFallbackNote').classList.remove('hidden');
+        }
+      }
+    });
+
+    $('btnPreviewPdf').addEventListener('click', () => {
+      if (state.lastPdfUrl) window.open(state.lastPdfUrl, '_blank');
+    });
+
+    // ---------- 12. QUẢN LÝ TÀI LIỆU MỚI & TÀI LIỆU GẦN ĐÂY ----------
+    function createNewDocument() {
+      state.docId = uid();
+      state.docName = generateDefaultDocName();
+      state.pages = [];
+      $('docNameInput').value = state.docName;
+      renderPagesGrid();
+    }
+
+    $('btnNewDoc').addEventListener('click', async () => {
+      if (state.pages.length > 0) {
+        const ok = await askConfirm('Tạo tài liệu mới?', 'Tài liệu hiện tại đã được lưu tự động trong mục Gần đây. Bạn muốn bắt đầu tài liệu mới?', 'Tạo mới');
+        if (!ok) return;
+      }
+      createNewDocument();
+      showToast('Đã tạo tài liệu mới');
+    });
+
+    $('docNameInput').addEventListener('input', (e) => {
+      state.docName = e.target.value.trim();
+      saveCurrentDocToDB();
+    });
+
+    $('btnRecentDocs').addEventListener('click', async () => {
+      const docs = await getAllDocsFromDB();
+      const list = $('recentList');
+      list.innerHTML = '';
+
+      if (docs.length === 0) {
+        list.innerHTML = '<div class="py-8 text-center text-xs text-slate-400">Chưa có tài liệu nào được lưu.</div>';
+      } else {
+        docs.forEach((doc) => {
+          const thumb = doc.pages[0]?.processedDataUrl || '';
+          const dateStr = new Date(doc.updatedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+          const item = document.createElement('div');
+          item.className = 'p-2.5 rounded-xl border border-slate-200 hover:border-brand-400 flex items-center gap-3 bg-slate-50/70';
+          item.innerHTML = `
+            <img src="${thumb}" alt="" class="w-11 h-14 rounded-lg object-cover bg-white border border-slate-200 shrink-0" />
+            <div class="flex-1 min-w-0 cursor-pointer" data-open="${doc.id}">
+              <div class="text-xs font-bold text-slate-800 truncate">${doc.name}.pdf</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${doc.pages.length} trang • ${dateStr}</div>
+            </div>
+            <button type="button" data-del="${doc.id}" class="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50" title="Xóa tài liệu">
+              <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+            </button>
+          `;
+          list.appendChild(item);
+        });
+      }
+      $('recentModal').classList.remove('hidden');
+    });
+
+    $('btnCloseRecent').addEventListener('click', () => $('recentModal').classList.add('hidden'));
+
+    $('recentList').addEventListener('click', async (e) => {
+      const openEl = e.target.closest('[data-open]');
+      const delEl = e.target.closest('[data-del]');
+      if (openEl) {
+        const docs = await getAllDocsFromDB();
+        const found = docs.find((d) => d.id === openEl.dataset.open);
+        if (found) {
+          state.docId = found.id;
+          state.docName = found.name;
+          state.pages = found.pages;
+          $('docNameInput').value = state.docName;
+          renderPagesGrid();
+          $('recentModal').classList.add('hidden');
+          showToast(`Đã mở ${found.name}.pdf`, 'success');
+        }
+      } else if (delEl) {
+        const id = delEl.dataset.del;
+        const ok = await askConfirm('Xóa tài liệu này?', 'Tài liệu sẽ bị xóa khỏi danh sách gần đây.', 'Xóa');
+        if (ok) {
+          await deleteDocFromDB(id);
+          if (state.docId === id) createNewDocument();
+          $('btnRecentDocs').click();
+          showToast('Đã xóa tài liệu');
+        }
+      }
+    });
+
+    // ---------- 13. KHỞI TẠO ỨNG DỤNG ----------
+    window.addEventListener('DOMContentLoaded', async () => {
+      createNewDocument();
+      await updateRecentBadge();
+    });
+  </script>
+</body>
+</html>
