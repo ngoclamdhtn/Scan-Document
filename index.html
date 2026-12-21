@@ -208,9 +208,9 @@
       </button>
 
       <div class="flex items-center gap-1.5 flex-wrap justify-center">
-        <button id="btnToggleAuto" type="button" class="px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-emerald-500/90 text-white flex items-center gap-1 transition">
-          <span class="w-2 h-2 rounded-full bg-white"></span>
-          <span>Tự động chụp</span>
+        <button id="btnToggleAuto" type="button" class="px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-white/15 text-slate-200 flex items-center gap-1 transition">
+          <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span>Tự động: Tắt</span>
         </button>
         <button id="btnToggleBatch" type="button" class="px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-brand-600 text-white transition">
           Hàng loạt
@@ -298,7 +298,10 @@
     <!-- Top bar editor -->
     <div class="safe-top px-4 pb-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-white">
       <button id="btnEditorCancel" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-semibold hover:bg-slate-700">Đóng</button>
-      <div class="text-sm font-bold" id="editorTitle">Chỉnh sửa trang 1</div>
+      <div class="text-center">
+        <div class="text-sm font-bold leading-tight" id="editorTitle">Chỉnh sửa trang 1</div>
+        <div class="text-[10px] text-emerald-400 font-medium leading-tight mt-0.5" id="editorFilterBadge">Bộ lọc: Xám · Cường độ: Vừa</div>
+      </div>
       <button id="btnEditorSave" type="button" class="px-4 py-1.5 rounded-lg bg-brand-600 text-xs font-bold hover:bg-brand-500">Lưu trang</button>
     </div>
 
@@ -350,9 +353,9 @@
       <!-- Công cụ Bộ lọc -->
       <div id="filterToolbar" class="hidden space-y-3">
         <div class="grid grid-cols-4 gap-2">
-          <button data-filter="sharp" type="button" class="filter-btn py-2 px-1 rounded-xl text-xs font-bold border border-brand-500 bg-brand-600 text-white">Tài liệu nét</button>
+          <button data-filter="gray" type="button" class="filter-btn py-2 px-1 rounded-xl text-xs font-bold border border-brand-500 bg-brand-600 text-white">Xám</button>
+          <button data-filter="sharp" type="button" class="filter-btn py-2 px-1 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300">Tài liệu nét</button>
           <button data-filter="bw" type="button" class="filter-btn py-2 px-1 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300">Trắng đen</button>
-          <button data-filter="gray" type="button" class="filter-btn py-2 px-1 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300">Xám</button>
           <button data-filter="original" type="button" class="filter-btn py-2 px-1 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300">Ảnh gốc</button>
         </div>
 
@@ -381,17 +384,17 @@
         </button>
       </div>
       <div class="grid grid-cols-2 gap-2">
-        <button data-bfilter="sharp" type="button" class="bfilter-opt p-3 rounded-xl border-2 border-brand-600 bg-brand-50 text-left">
-          <div class="text-xs font-bold text-brand-700">Tài liệu nét</div>
-          <div class="text-[11px] text-slate-500 mt-0.5">Khử bóng, trắng nền, rõ chữ</div>
+        <button data-bfilter="gray" type="button" class="bfilter-opt p-3 rounded-xl border-2 border-brand-600 bg-brand-50 text-left">
+          <div class="text-xs font-bold text-brand-700">Xám (Mặc định)</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Tăng nét chữ, sạch nền A4</div>
+        </button>
+        <button data-bfilter="sharp" type="button" class="bfilter-opt p-3 rounded-xl border border-slate-200 text-left">
+          <div class="text-xs font-bold text-slate-800">Tài liệu nét</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Khử bóng, giữ màu chữ/dấu</div>
         </button>
         <button data-bfilter="bw" type="button" class="bfilter-opt p-3 rounded-xl border border-slate-200 text-left">
           <div class="text-xs font-bold text-slate-800">Trắng đen</div>
           <div class="text-[11px] text-slate-500 mt-0.5">Tương phản cao cho văn bản</div>
-        </button>
-        <button data-bfilter="gray" type="button" class="bfilter-opt p-3 rounded-xl border border-slate-200 text-left">
-          <div class="text-xs font-bold text-slate-800">Xám (Grayscale)</div>
-          <div class="text-[11px] text-slate-500 mt-0.5">Sạch sẽ, tiết kiệm mực in</div>
         </button>
         <button data-bfilter="original" type="button" class="bfilter-opt p-3 rounded-xl border border-slate-200 text-left">
           <div class="text-xs font-bold text-slate-800">Ảnh gốc</div>
@@ -571,8 +574,8 @@
     const state = {
       docId: null,
       docName: '',
-      pages: [], // { id, rawDataUrl, processedDataUrl, corners: [{x,y}x4 normalized 0..1], rotation: 0|90|180|270, filter: 'sharp'|'bw'|'gray'|'original', intensity: 'light'|'medium'|'strong' }
-      defaultFilter: 'sharp',
+      pages: [], // { id, rawDataUrl, processedDataUrl, corners: [{x,y}x4 normalized 0..1], rotation: 0|90|180|270, filter: 'gray'|'sharp'|'bw'|'original', intensity: 'light'|'medium'|'strong' }
+      defaultFilter: 'gray',
       defaultIntensity: 'medium',
       lastPdfBlob: null,
       lastPdfUrl: null,
@@ -580,7 +583,7 @@
       // Camera state
       camStream: null,
       camRunning: false,
-      camAutoCapture: true,
+      camAutoCapture: false,
       camBatchMode: true,
       camShowGrid: true,
       camTorchOn: false,
@@ -594,15 +597,27 @@
       editIndex: -1,
       editCorners: [],
       editRotation: 0,
-      editFilter: 'sharp',
+      editFilter: 'gray',
       editIntensity: 'medium',
       editRawImg: null,
       editWarpedCanvas: null,
       editDraggingIdx: -1,
       editTab: 'crop',
       // Batch filter modal
-      batchFilter: 'sharp',
+      batchFilter: 'gray',
       batchIntensity: 'medium'
+    };
+
+    const FILTER_LABELS = {
+      gray: 'Xám',
+      sharp: 'Tài liệu nét',
+      bw: 'Trắng đen',
+      original: 'Ảnh gốc'
+    };
+    const INTENSITY_LABELS = {
+      light: 'Nhẹ',
+      medium: 'Vừa',
+      strong: 'Mạnh'
     };
 
     const $ = (id) => document.getElementById(id);
@@ -1009,7 +1024,7 @@
     }
 
     // ---------- 5. BỘ LỌC TĂNG NÉT TÀI LIỆU CHUYÊN DỤNG ----------
-    function applyDocumentFilter(sourceCanvas, filter = 'sharp', intensity = 'medium') {
+    function applyDocumentFilter(sourceCanvas, filter = 'gray', intensity = 'medium') {
       const w = sourceCanvas.width;
       const h = sourceCanvas.height;
       const out = document.createElement('canvas');
@@ -1025,7 +1040,7 @@
 
       // Ước lượng nền sáng cục bộ (khử bóng đổ) bằng canvas thu nhỏ rồi phóng lại
       let bgData = null;
-      if (filter === 'sharp' || filter === 'bw') {
+      if (filter === 'sharp' || filter === 'bw' || filter === 'gray') {
         const bgScale = Math.max(16, Math.round(Math.min(w, h) / 28));
         const bgC = document.createElement('canvas');
         bgC.width = Math.max(8, Math.round(w / bgScale));
@@ -1081,12 +1096,19 @@
           d[i] = d[i + 1] = d[i + 2] = v;
         }
       } else if (filter === 'gray') {
-        // Grayscale sạch
-        const contrast = 1.18 * k;
+        // Thang xám tăng nét tài liệu: khử bóng đổ, làm trắng nền A4, tăng độ rõ nét chữ
+        const whiteClip = intensity === 'strong' ? 212 : intensity === 'light' ? 238 : 225;
+        const contrast = 1.26 * k;
         for (let i = 0; i < d.length; i += 4) {
-          let lum = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
-          lum = Math.min(255, Math.max(0, (lum - 128) * contrast + 134));
-          d[i] = d[i + 1] = d[i + 2] = lum;
+          const lum = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+          const bgLum = Math.max(95, bgData[i] * 0.299 + bgData[i + 1] * 0.587 + bgData[i + 2] * 0.114);
+          let v = (lum / bgLum) * 248;
+          if (v > whiteClip) {
+            v = 255;
+          } else {
+            v = Math.min(255, Math.max(0, (v - 128) * contrast + 128));
+          }
+          d[i] = d[i + 1] = d[i + 2] = v;
         }
       }
 
@@ -1126,10 +1148,13 @@
       state.pages.forEach((page, idx) => {
         const card = document.createElement('div');
         card.className = 'group bg-slate-50 rounded-2xl border border-slate-200/90 overflow-hidden flex flex-col shadow-xs hover:border-brand-400 transition';
+        const fLabel = FILTER_LABELS[page.filter] || 'Xám';
+        const iLabel = INTENSITY_LABELS[page.intensity] || 'Vừa';
         card.innerHTML = `
           <div class="relative aspect-[210/297] bg-white overflow-hidden cursor-pointer" data-action="edit" data-idx="${idx}">
             <img src="${page.processedDataUrl}" alt="Trang ${idx + 1}" class="w-full h-full object-contain bg-slate-100" loading="lazy" />
             <span class="absolute top-2 left-2 px-2 py-0.5 rounded-lg bg-slate-900/75 text-white text-[11px] font-bold backdrop-blur-xs">Trang ${idx + 1}</span>
+            <span class="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/65 text-white text-[10px] font-medium backdrop-blur-xs">${fLabel} · ${iLabel}</span>
             <button type="button" data-action="delete" data-idx="${idx}" class="absolute top-2 right-2 w-7 h-7 rounded-lg bg-red-600/90 hover:bg-red-600 text-white flex items-center justify-center shadow" title="Xóa trang">
               <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
             </button>
@@ -1602,6 +1627,9 @@
       btn.className = state.camAutoCapture
         ? 'px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-emerald-500/90 text-white flex items-center gap-1 transition'
         : 'px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-white/15 text-slate-200 flex items-center gap-1 transition';
+      btn.innerHTML = state.camAutoCapture
+        ? '<span class="w-2 h-2 rounded-full bg-white"></span><span>Tự động: Bật</span>'
+        : '<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>Tự động: Tắt</span>';
       showToast(state.camAutoCapture ? 'Đã bật Tự động chụp A4' : 'Đã tắt Tự động chụp');
     });
 
@@ -1814,6 +1842,10 @@
     }
 
     function updateFilterButtonsUI() {
+      const fLabel = FILTER_LABELS[state.editFilter] || 'Xám';
+      const iLabel = INTENSITY_LABELS[state.editIntensity] || 'Vừa';
+      $('editorFilterBadge').textContent = `Bộ lọc: ${fLabel} · Cường độ: ${iLabel}`;
+
       document.querySelectorAll('.filter-btn').forEach((btn) => {
         const active = btn.dataset.filter === state.editFilter;
         btn.className = active
